@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:resepku/models/recipe.dart';
 import 'package:resepku/providers/favorite_provider.dart';
+import 'package:resepku/services/recipe_service.dart';
 
 class DetailPage extends StatefulWidget {
   const DetailPage({super.key, required this.recipe});
@@ -34,23 +35,167 @@ class _DetailPageState extends State<DetailPage> {
     }
   }
 
+  // Mengubah nama resep
+  Future<void> _editRecipeName() async {
+    final controller = TextEditingController(
+      text: widget.recipe.name,
+    );
+
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Ubah nama resep'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Nama resep',
+              border: OutlineInputBorder(),
+            ),
+            textInputAction: TextInputAction.done,
+            onSubmitted: (value) {
+              Navigator.pop(dialogContext, value);
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, controller.text);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) {
+      controller.dispose();
+      return;
+    }
+
+    controller.dispose();
+
+    if (newName == null || newName.trim().isEmpty) return;
+
+    try {
+      final updatedRecipe =
+          await context.read<RecipeService>().updateRecipe(
+                id: widget.recipe.id,
+                name: newName.trim(),
+              );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Nama resep berhasil diubah menjadi "${updatedRecipe.name}"',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengubah nama resep: $e'),
+        ),
+      );
+    }
+  }
+
+  // Menghapus resep
+  Future<void> _deleteRecipe() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Hapus resep?'),
+          content: Text(
+            'Apakah kamu yakin ingin menghapus "${widget.recipe.name}"?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.red,
+              ),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) return;
+    if (confirm != true) return;
+
+    try {
+      final isDeleted =
+          await context.read<RecipeService>().deleteRecipe(
+                widget.recipe.id,
+              );
+
+      if (!mounted) return;
+
+      if (isDeleted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Resep "${widget.recipe.name}" berhasil dihapus.',
+            ),
+          ),
+        );
+
+        Navigator.pop(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Resep gagal dihapus.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal menghapus resep: $e'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final recipe = widget.recipe;
     final totalCalories = recipe.caloriesPerServing * _servings;
+
     final isFavorite =
         context.watch<FavoriteProvider>().isFavorite(recipe);
+
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          // Header foto resep yang mengecil ketika di-scroll
+          // Header foto resep
           SliverAppBar(
             pinned: true,
             expandedHeight: 260,
             title: Text(recipe.name),
             actions: [
+              // Tombol favorit
               IconButton(
                 icon: Icon(
                   isFavorite ? Icons.favorite : Icons.favorite_border,
@@ -58,6 +203,39 @@ class _DetailPageState extends State<DetailPage> {
                 onPressed: () {
                   context.read<FavoriteProvider>().toggle(recipe);
                 },
+              ),
+
+              // Menu ubah dan hapus
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    _editRecipeName();
+                  } else if (value == 'delete') {
+                    _deleteRecipe();
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_outlined),
+                        SizedBox(width: 8),
+                        Text('Ubah nama'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_outline, color: Colors.red),
+                        SizedBox(width: 8),
+                        Text('Hapus'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
             flexibleSpace: FlexibleSpaceBar(
@@ -79,7 +257,6 @@ class _DetailPageState extends State<DetailPage> {
                       );
                     },
                   ),
-                  // Lapisan gelap agar tampilan header lebih nyaman
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -98,7 +275,7 @@ class _DetailPageState extends State<DetailPage> {
             ),
           ),
 
-          // Informasi resep, pengatur porsi, dan judul bahan
+          // Informasi resep dan pengatur porsi
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -110,9 +287,7 @@ class _DetailPageState extends State<DetailPage> {
                     '${recipe.totalTimeMinutes} menit',
                     style: textTheme.bodyLarge,
                   ),
-
                   const SizedBox(height: 16),
-
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -145,16 +320,12 @@ class _DetailPageState extends State<DetailPage> {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: 8),
-
                   Text(
                     'Total kalori: $totalCalories kkal',
                     style: textTheme.titleMedium,
                   ),
-
                   const SizedBox(height: 24),
-
                   Text(
                     'Bahan',
                     style: textTheme.titleLarge,
@@ -164,7 +335,7 @@ class _DetailPageState extends State<DetailPage> {
             ),
           ),
 
-          // Daftar bahan menggunakan SliverList.builder
+          // Daftar bahan
           SliverList.builder(
             itemCount: recipe.ingredients.length,
             itemBuilder: (context, index) {
@@ -178,8 +349,36 @@ class _DetailPageState extends State<DetailPage> {
             },
           ),
 
+          // Judul langkah memasak
+          if (recipe.instructions.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                child: Text(
+                  'Langkah',
+                  style: textTheme.titleLarge,
+                ),
+              ),
+            ),
+
+          // Daftar langkah memasak
+          if (recipe.instructions.isNotEmpty)
+            SliverList.builder(
+              itemCount: recipe.instructions.length,
+              itemBuilder: (context, index) {
+                return ListTile(
+                  dense: true,
+                  leading: CircleAvatar(
+                    radius: 12,
+                    child: Text('${index + 1}'),
+                  ),
+                  title: Text(recipe.instructions[index]),
+                );
+              },
+            ),
+
           const SliverToBoxAdapter(
-            child: SizedBox(height: 16),
+            child: SizedBox(height: 24),
           ),
         ],
       ),
