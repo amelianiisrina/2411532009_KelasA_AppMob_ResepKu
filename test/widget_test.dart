@@ -12,6 +12,7 @@ import 'package:resepku/widgets/recipe_grid_card.dart';
 import 'package:resepku/widgets/recipe_tile.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:resepku/services/auth_service.dart';
 
 import 'fakes.dart';
 import 'fixtures.dart';
@@ -40,6 +41,7 @@ Widget buildApp(
   http.Client client, {
   MemoryFavoriteStore? store,
   SettingsProvider? settings,
+  AuthService? auth,
 }) {
   return MultiProvider(
     providers: [
@@ -53,6 +55,10 @@ Widget buildApp(
       Provider(
         create: (context) => RecipeService(client: client),
       ),
+      Provider<AuthService>(
+        create: (context) =>
+            auth ?? FakeAuthService(signedInAs: 'mahasiswa@unand.ac.id'),
+      )
     ],
     child: const ResepKuApp(),
   );
@@ -110,4 +116,41 @@ void main() {
       expect(find.textContaining('Tambah keju'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Belum login: LoginPage tampil, login berhasil membuka HomePage',
+      (tester) async {
+    usePhoneSize(tester);
+    await tester.pumpWidget(buildApp(okClient(), auth: FakeAuthService()));
+    await tester.pumpAndSettle();
+    expect(find.text('Masuk ke ResepKu'), findsOneWidget);
+
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'), 'mahasiswa@unand.ac.id');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'), 'rahasia123');
+    await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Masuk ke ResepKu'), findsNothing);
+    expect(find.byType(RecipeTile), findsNWidgets(3));
+  });
+
+  testWidgets(
+    'Password salah menampilkan pesan error', 
+      (tester) async {
+    usePhoneSize(tester);
+    await tester.pumpWidget(buildApp(okClient(), auth: FakeAuthService()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'), 'mahasiswa@unand.ac.id');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'), 'salah');
+    await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Email atau password salah.'), findsOneWidget);
+    expect(find.byType(RecipeTile), findsNothing);
+    });
 }

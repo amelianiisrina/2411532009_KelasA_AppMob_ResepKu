@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:resepku/models/recipe.dart';
 import 'package:resepku/providers/favorite_provider.dart';
 import 'package:resepku/services/recipe_service.dart';
+import 'package:resepku/widgets/recipe_hero.dart';
 
 class DetailPage extends StatefulWidget {
   const DetailPage({super.key, required this.recipe});
@@ -16,13 +17,31 @@ class DetailPage extends StatefulWidget {
   State<DetailPage> createState() => _DetailPageState();
 }
 
-class _DetailPageState extends State<DetailPage> {
+class _DetailPageState extends State<DetailPage> 
+  with SingleTickerProviderStateMixin {
   late int _servings;
+  late final AnimationController _heartController;
+  late final Animation<double> _heartAnimation;
 
   @override
   void initState() {
     super.initState();
     _servings = widget.recipe.servings;
+
+    _heartController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+
+    _heartAnimation = Tween<double>(
+      begin: 0,
+      end: 1.2,
+    ).animate(
+      CurvedAnimation(
+        parent: _heartController,
+        curve: Curves.elasticOut,
+      ),
+    );
   }
 
   void _addServing() {
@@ -33,6 +52,22 @@ class _DetailPageState extends State<DetailPage> {
     if (_servings > 1) {
       setState(() => _servings--);
     }
+  }
+
+  void _onDoubleTap() {
+    final favoriteProvider = context.read<FavoriteProvider>();
+
+    if (!favoriteProvider.isFavorite(widget.recipe)) {
+      favoriteProvider.toggle(widget.recipe);
+    }
+
+    _heartController.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _heartController.dispose();
+    super.dispose();
   }
 
   // Mengubah nama resep
@@ -238,35 +273,80 @@ class _DetailPageState extends State<DetailPage> {
                 ],
               ),
             ],
+            
             flexibleSpace: FlexibleSpaceBar(
               background: Stack(
                 fit: StackFit.expand,
+                alignment: Alignment.center,
                 children: [
-                  CachedNetworkImage(
-                    imageUrl: recipe.image,
-                    fit: BoxFit.cover,
-                    placeholder: (context, url) {
-                      return const Center(
-                        child: CircularProgressIndicator(),
-                      );
-                    },
-                    errorWidget: (context, url, error) {
-                      return Image.asset(
-                        'assets/images/placeholder.png',
-                        fit: BoxFit.cover,
-                      );
-                    },
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTap: _onDoubleTap,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      alignment: Alignment.center,
+                      children: [
+                        RecipeHero(
+                          recipeId: recipe.id,
+                          child: CachedNetworkImage(
+                            imageUrl: recipe.image,
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            },
+                            errorWidget: (context, url, error) {
+                              return Image.asset(
+                                'assets/images/placeholder.png',
+                                fit: BoxFit.cover,
+                              );
+                            },
+                          ),
+                        ),
+
+                        IgnorePointer(
+                          child: ScaleTransition(
+                            scale: _heartAnimation,
+                            child: AnimatedBuilder(
+                              animation: _heartController,
+                              builder: (context, child) {
+                                return Opacity(
+                                  opacity: 1 - _heartController.value,
+                                  child: child,
+                                );
+                              },
+                              child: const Icon(
+                                Icons.favorite,
+                                size: 96,
+                                color: Colors.white,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black38,
+                                    blurRadius: 12,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black26,
-                          Colors.transparent,
-                          Colors.black26,
-                        ],
+
+                  // Gradient tidak boleh menghalangi sentuhan.
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black26,
+                            Colors.transparent,
+                            Colors.black26,
+                          ],
+                        ),
                       ),
                     ),
                   ),

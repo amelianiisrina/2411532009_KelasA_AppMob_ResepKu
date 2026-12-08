@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:resepku/data/favorite_database.dart';
 import 'package:resepku/models/favorite.dart';
 import 'package:resepku/models/recipe.dart';
+import 'package:resepku/services/auth_service.dart';
 
 import 'fixtures.dart';
 
@@ -64,4 +66,50 @@ Favorite sampleFavorite({String note = ''}) {
     savedAt: DateTime(2026, 10, 1),
     note: note,
   );
+}
+
+/// AuthService palsu untuk widget test.
+class FakeAuthService implements AuthService {
+
+  FakeAuthService({String? signedInAs, this.password = 'rahasia123'})
+      : _email = signedInAs;
+
+  final String password;
+  final _changes = StreamController<String?>.broadcast();
+  String? _email;
+
+  @override
+  Stream<String?> authStateChanges() async* {
+    yield _email;
+    yield* _changes.stream;
+  }
+
+  @override
+  String? get currentEmail => _email;
+
+  @override
+  String? get currentUid => _email == null ? null : 'test-user-id';
+
+  void _set(String? email) {
+    _email = email;
+    _changes.add(email);
+  }
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    if (password != this.password) {
+      throw AuthException('Email atau password salah.');
+    }
+    _set(email);
+  }
+
+  @override
+  Future<void> register(String email, String password) async => _set(email);
+
+  @override
+  Future<void> signOut() async => _set(null);
+
+  @override
+  Future<void> sendPasswordReset(String email) async {}
+  
 }
